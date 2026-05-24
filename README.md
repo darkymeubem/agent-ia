@@ -8,12 +8,12 @@ Agente conversacional que ajuda a organizar finanças pessoais usando Google Gem
 # 1. Instale as dependências
 pip install -r requirements.txt
 
-# 2. Configure sua chave de API
+# 2. Configure sua chave de API (obtenha grátis em console.groq.com)
 cp .env.example .env
-# Edite .env e cole sua GEMINI_API_KEY
+# Edite .env e cole sua GROQ_API_KEY
 
 # 3. Execute
-python agent.py
+streamlit run agent.py
 ```
 
-Digite `sair` para encerrar a conversa.
+Abre automaticamente no browser em `http://localhost:8501`.

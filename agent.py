@@ -1,18 +1,18 @@
 """
 FinanceHelper — Agente conversacional de finanças pessoais.
-Usa OpenAI GPT via SDK oficial com histórico multi-turn.
+Usa Groq (llama-3.3-70b) via SDK OpenAI-compatível com interface Streamlit.
 """
 
 import os
 import sys
 
+import streamlit as st
 from dotenv import load_dotenv
-from openai import OpenAI, APIError, RateLimitError, APIConnectionError
+from openai import OpenAI, RateLimitError, APIConnectionError, APIError
 
 
 SYSTEM_PROMPT_PATH = "system_prompt.txt"
 MODEL_NAME = "llama-3.3-70b-versatile"
-EXIT_COMMANDS = {"quit", "exit", "sair"}
 
 
 def load_system_prompt(path: str) -> str:
@@ -26,71 +26,76 @@ def get_api_key() -> str:
     load_dotenv()
     key = os.environ.get("GROQ_API_KEY")
     if not key:
-        print("Erro: variável de ambiente GROQ_API_KEY não encontrada.")
-        print("Defina-a no arquivo .env ou exporte no terminal antes de rodar.")
-        sys.exit(1)
+        st.error("❌ Variável GROQ_API_KEY não encontrada. Defina-a no arquivo .env.")
+        st.stop()
     return key
 
 
-def run_chat(client: OpenAI, system_prompt: str) -> None:
-    """Loop principal de conversa no terminal."""
-    messages = [{"role": "system", "content": system_prompt}]
-
-    print("=" * 50)
-    print("  FinanceHelper — Assistente de Finanças Pessoais")
-    print("=" * 50)
-    print("Digite sua mensagem e pressione Enter.")
-    print("Para sair, digite: sair, quit ou exit\n")
-
-    while True:
-        try:
-            user_input = input("Você: ").strip()
-        except (KeyboardInterrupt, EOFError):
-            print("\n\nAté mais! Cuide bem das suas finanças. 💰")
-            break
-
-        if not user_input:
-            continue
-
-        if user_input.lower() in EXIT_COMMANDS:
-            print("\nAté mais! Cuide bem das suas finanças. 💰")
-            break
-
-        messages.append({"role": "user", "content": user_input})
-
-        try:
-            response = client.chat.completions.create(
-                model=MODEL_NAME,
-                messages=messages,
-            )
-            reply = response.choices[0].message.content
-            messages.append({"role": "assistant", "content": reply})
-            print(f"\nFinanceHelper: {reply}\n")
-        except RateLimitError as e:
-            print(f"\n[Erro de cota/limite: {e}]\n")
-            messages.pop()  # remove a mensagem do usuário que não foi respondida
-        except APIConnectionError:
-            print("\n[Erro de conexão. Verifique sua internet e tente novamente.]\n")
-            messages.pop()
-        except APIError as e:
-            print(f"\n[Erro da API OpenAI: {e}]\n")
-            messages.pop()
-
-
-def main() -> None:
-    try:
-        system_prompt = load_system_prompt(SYSTEM_PROMPT_PATH)
-    except FileNotFoundError:
-        print(f"Erro: arquivo '{SYSTEM_PROMPT_PATH}' não encontrado.")
-        print("Certifique-se de que system_prompt.txt está na mesma pasta que agent.py.")
-        sys.exit(1)
-
-    api_key = get_api_key()
-    client = OpenAI(
+def get_client(api_key: str) -> OpenAI:
+    return OpenAI(
         api_key=api_key,
         base_url="https://api.groq.com/openai/v1",
     )
-    run_chat(client, system_prompt)
+
+
+def main() -> None:
+    st.set_page_config(page_title="FinanceHelper", page_icon="💰")
+    st.title("💰 FinanceHelper")
+    st.caption("Assistente de finanças pessoais — organização, orçamento e metas.")
+
+    # Carrega system prompt uma vez
+    try:
+        system_prompt = load_system_prompt(SYSTEM_PROMPT_PATH)
+    except FileNotFoundError:
+        st.error(f"❌ Arquivo '{SYSTEM_PROMPT_PATH}' não encontrado.")
+        st.stop()
+
+    api_key = get_api_key()
+    client = get_client(api_key)
+
+    # Inicializa histórico na sessão (persiste enquanto o browser estiver aberto)
+    if "messages" not in st.session_state:
+        st.session_state.messages = [
+            {"role": "system", "content": system_prompt}
+        ]
+
+    # Exibe histórico (pula a mensagem de sistema)
+    for msg in st.session_state.messages[1:]:
+        with st.chat_message(msg["role"]):
+            st.write(msg["content"])
+
+    # Input do usuário
+    if user_input := st.chat_input("Digite sua mensagem..."):
+        st.session_state.messages.append({"role": "user", "content": user_input})
+        with st.chat_message("user"):
+            st.write(user_input)
+
+        with st.chat_message("assistant"):
+            try:
+                stream = client.chat.completions.create(
+                    model=MODEL_NAME,
+                    messages=st.session_state.messages,
+                    stream=True,
+                )
+                reply = st.write_stream(
+                    chunk.choices[0].delta.content or ""
+                    for chunk in stream
+                    if chunk.choices[0].delta.content
+                )
+            except RateLimitError:
+                st.error("⏳ Limite de requisições atingido. Aguarde um momento.")
+                st.session_state.messages.pop()
+                st.stop()
+            except APIConnectionError:
+                st.error("🔌 Erro de conexão. Verifique sua internet.")
+                st.session_state.messages.pop()
+                st.stop()
+            except APIError as e:
+                st.error(f"❌ Erro da API: {e}")
+                st.session_state.messages.pop()
+                st.stop()
+
+        st.session_state.messages.append({"role": "assistant", "content": reply})
 
 
 if __name__ == "__main__":
