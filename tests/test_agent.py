@@ -32,12 +32,12 @@ class TestLoadSystemPrompt:
 
 class TestGetApiKey:
     def test_returns_key_when_set(self):
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key-123"}):
-            key = os.environ.get("GEMINI_API_KEY")
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-key-123"}):
+            key = os.environ.get("OPENAI_API_KEY")
             assert key == "test-key-123"
 
     def test_returns_none_when_missing(self):
-        env = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+        env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
         with patch.dict(os.environ, env, clear=True):
-            key = os.environ.get("GEMINI_API_KEY")
+            key = os.environ.get("OPENAI_API_KEY")
             assert key is None

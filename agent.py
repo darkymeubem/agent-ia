@@ -1,18 +1,17 @@
 """
 FinanceHelper — Agente conversacional de finanças pessoais.
-Usa Google Gemini via SDK oficial com histórico multi-turn.
+Usa OpenAI GPT via SDK oficial com histórico multi-turn.
 """
 
 import os
 import sys
 
 from dotenv import load_dotenv
-import google.generativeai as genai
-from google.api_core import exceptions as google_exceptions
+from openai import OpenAI, APIError, RateLimitError, APIConnectionError
 
 
 SYSTEM_PROMPT_PATH = "system_prompt.txt"
-MODEL_NAME = "gemini-1.5-pro"
+MODEL_NAME = "gpt-4o"
 EXIT_COMMANDS = {"quit", "exit", "sair"}
 
 
@@ -23,28 +22,19 @@ def load_system_prompt(path: str) -> str:
 
 
 def get_api_key() -> str:
-    """Lê GEMINI_API_KEY do ambiente. Encerra com mensagem clara se ausente."""
+    """Lê OPENAI_API_KEY do ambiente. Encerra com mensagem clara se ausente."""
     load_dotenv()
-    key = os.environ.get("GEMINI_API_KEY")
+    key = os.environ.get("OPENAI_API_KEY")
     if not key:
-        print("Erro: variável de ambiente GEMINI_API_KEY não encontrada.")
+        print("Erro: variável de ambiente OPENAI_API_KEY não encontrada.")
         print("Defina-a no arquivo .env ou exporte no terminal antes de rodar.")
         sys.exit(1)
     return key
 
 
-def build_model(api_key: str, system_prompt: str) -> genai.GenerativeModel:
-    """Configura o SDK e retorna o modelo com system instruction."""
-    genai.configure(api_key=api_key)
-    return genai.GenerativeModel(
-        model_name=MODEL_NAME,
-        system_instruction=system_prompt,
-    )
-
-
-def run_chat(model: genai.GenerativeModel) -> None:
+def run_chat(client: OpenAI, system_prompt: str) -> None:
     """Loop principal de conversa no terminal."""
-    chat = model.start_chat(history=[])
+    messages = [{"role": "system", "content": system_prompt}]
 
     print("=" * 50)
     print("  FinanceHelper — Assistente de Finanças Pessoais")
@@ -66,15 +56,25 @@ def run_chat(model: genai.GenerativeModel) -> None:
             print("\nAté mais! Cuide bem das suas finanças. 💰")
             break
 
+        messages.append({"role": "user", "content": user_input})
+
         try:
-            response = chat.send_message(user_input)
-            print(f"\nFinanceHelper: {response.text}\n")
-        except google_exceptions.InvalidArgument as e:
-            print(f"\n[Erro de argumento inválido: {e}]\n")
-        except google_exceptions.ResourceExhausted:
+            response = client.chat.completions.create(
+                model=MODEL_NAME,
+                messages=messages,
+            )
+            reply = response.choices[0].message.content
+            messages.append({"role": "assistant", "content": reply})
+            print(f"\nFinanceHelper: {reply}\n")
+        except RateLimitError:
             print("\n[Limite de requisições atingido. Aguarde um momento e tente novamente.]\n")
-        except google_exceptions.GoogleAPIError as e:
-            print(f"\n[Erro da API Gemini: {e}]\n")
+            messages.pop()  # remove a mensagem do usuário que não foi respondida
+        except APIConnectionError:
+            print("\n[Erro de conexão. Verifique sua internet e tente novamente.]\n")
+            messages.pop()
+        except APIError as e:
+            print(f"\n[Erro da API OpenAI: {e}]\n")
+            messages.pop()
 
 
 def main() -> None:
@@ -86,8 +86,8 @@ def main() -> None:
         sys.exit(1)
 
     api_key = get_api_key()
-    model = build_model(api_key, system_prompt)
-    run_chat(model)
+    client = OpenAI(api_key=api_key)
+    run_chat(client, system_prompt)
 
 
 if __name__ == "__main__":
