@@ -11,7 +11,7 @@ from openai import OpenAI, APIError, RateLimitError, APIConnectionError
 
 
 SYSTEM_PROMPT_PATH = "system_prompt.txt"
-MODEL_NAME = "gpt-4o"
+MODEL_NAME = "llama-3.3-70b-versatile"
 EXIT_COMMANDS = {"quit", "exit", "sair"}
 
 
@@ -22,11 +22,11 @@ def load_system_prompt(path: str) -> str:
 
 
 def get_api_key() -> str:
-    """Lê OPENAI_API_KEY do ambiente. Encerra com mensagem clara se ausente."""
+    """Lê GROQ_API_KEY do ambiente. Encerra com mensagem clara se ausente."""
     load_dotenv()
-    key = os.environ.get("OPENAI_API_KEY")
+    key = os.environ.get("GROQ_API_KEY")
     if not key:
-        print("Erro: variável de ambiente OPENAI_API_KEY não encontrada.")
+        print("Erro: variável de ambiente GROQ_API_KEY não encontrada.")
         print("Defina-a no arquivo .env ou exporte no terminal antes de rodar.")
         sys.exit(1)
     return key
@@ -66,8 +66,8 @@ def run_chat(client: OpenAI, system_prompt: str) -> None:
             reply = response.choices[0].message.content
             messages.append({"role": "assistant", "content": reply})
             print(f"\nFinanceHelper: {reply}\n")
-        except RateLimitError:
-            print("\n[Limite de requisições atingido. Aguarde um momento e tente novamente.]\n")
+        except RateLimitError as e:
+            print(f"\n[Erro de cota/limite: {e}]\n")
             messages.pop()  # remove a mensagem do usuário que não foi respondida
         except APIConnectionError:
             print("\n[Erro de conexão. Verifique sua internet e tente novamente.]\n")
@@ -86,7 +86,10 @@ def main() -> None:
         sys.exit(1)
 
     api_key = get_api_key()
-    client = OpenAI(api_key=api_key)
+    client = OpenAI(
+        api_key=api_key,
+        base_url="https://api.groq.com/openai/v1",
+    )
     run_chat(client, system_prompt)
 
 
