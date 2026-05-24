@@ -6,3 +6,6 @@ __pycache__/
 
 # Env
 .env
+
+# Histórico de conversa (gerado em runtime)
+chat_history.json

@@ -1,8 +1,10 @@
 """
 FinanceHelper — Agente conversacional de finanças pessoais.
 Usa Groq (llama-3.3-70b) via SDK OpenAI-compatível com interface Streamlit.
+Histórico persiste entre sessões via chat_history.json.
 """
 
+import json
 import os
 import sys
 
@@ -12,6 +14,7 @@ from openai import OpenAI, RateLimitError, APIConnectionError, APIError
 
 
 SYSTEM_PROMPT_PATH = "system_prompt.txt"
+HISTORY_PATH = "chat_history.json"
 MODEL_NAME = "llama-3.3-70b-versatile"
 
 
@@ -29,6 +32,24 @@ def get_api_key() -> str:
         st.error("❌ Variável GROQ_API_KEY não encontrada. Defina-a no arquivo .env.")
         st.stop()
     return key
+
+
+def load_history(system_prompt: str) -> list:
+    """Carrega histórico do arquivo JSON. Retorna lista com só o system prompt se não existir."""
+    if os.path.exists(HISTORY_PATH):
+        with open(HISTORY_PATH, "r", encoding="utf-8") as f:
+            history = json.load(f)
+        # Garante que o system prompt atual está atualizado
+        if history and history[0]["role"] == "system":
+            history[0]["content"] = system_prompt
+        return history
+    return [{"role": "system", "content": system_prompt}]
+
+
+def save_history(messages: list) -> None:
+    """Salva histórico no arquivo JSON."""
+    with open(HISTORY_PATH, "w", encoding="utf-8") as f:
+        json.dump(messages, f, ensure_ascii=False, indent=2)
 
 
 def get_client(api_key: str) -> OpenAI:
@@ -53,11 +74,15 @@ def main() -> None:
     api_key = get_api_key()
     client = get_client(api_key)
 
-    # Inicializa histórico na sessão (persiste enquanto o browser estiver aberto)
+    # Carrega histórico do arquivo (persiste entre recarregamentos e sessões)
     if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {"role": "system", "content": system_prompt}
-        ]
+        st.session_state.messages = load_history(system_prompt)
+
+    # Botão para limpar conversa
+    if st.sidebar.button("🗑️ Nova conversa"):
+        st.session_state.messages = [{"role": "system", "content": system_prompt}]
+        save_history(st.session_state.messages)
+        st.rerun()
 
     # Exibe histórico (pula a mensagem de sistema)
     for msg in st.session_state.messages[1:]:
@@ -96,6 +121,7 @@ def main() -> None:
                 st.stop()
 
         st.session_state.messages.append({"role": "assistant", "content": reply})
+        save_history(st.session_state.messages)
 
 
 if __name__ == "__main__":
