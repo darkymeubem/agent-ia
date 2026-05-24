@@ -2,11 +2,7 @@ import os
 import pytest
 from unittest.mock import patch
 
-
-def load_system_prompt(path: str) -> str:
-    """Função auxiliar local — será substituída pelo import de agent.py na Task 4."""
-    with open(path, "r", encoding="utf-8") as f:
-        return f.read()
+from agent import load_system_prompt
 
 
 class TestLoadSystemPrompt:
